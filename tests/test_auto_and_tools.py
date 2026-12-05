@@ -341,6 +341,39 @@ async def test_asusrouter_places_clients_under_their_aimesh_unit(hass: HomeAssis
     assert _node_states(hass)["nas"].attributes["link"] == f"hub:{satellite['id']}"
 
 
+async def test_asusrouter_cable_into_the_router_places_nothing(hass: HomeAssistant, fake_net) -> None:
+    fake_net.alive = {GATEWAY, "192.0.2.6", "192.0.2.10", "192.0.2.12"}
+    fake_net.arp = {GATEWAY: GW_MAC, "192.0.2.6": MESH_MAC, "192.0.2.10": TV_MAC, "192.0.2.12": NAS_MAC}
+    fake_net.dns = {"192.0.2.10": "living-room-tv.lan", "192.0.2.12": "nas.lan"}
+    hass.states.async_set("device_tracker.tv", "home", {"mac": TV_MAC, "node": MESH_MAC, "connection_type": "5ghz"})
+    # Cabled to the router is all AsusRouter says about the NAS: nothing a client under the router needs.
+    hass.states.async_set("device_tracker.nas", "home", {"mac": NAS_MAC, "node": GW_MAC, "connection_type": "wired"})
+    entry = _entry("auto")
+    await _setup(hass, entry)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    satellite = next(h for h in entry.options["hubs"] if h.get("mac") == MESH_MAC)
+    nodes = _node_states(hass)
+    assert nodes["living-room-tv"].attributes["link"] == f"hub:{satellite['id']}"
+    assert nodes["nas"].attributes["link"] == "hub:gateway"
+    assert nodes["nas"].attributes["placement"] == "none"
+
+    # AsusRouter loses track of the satellite's clients and calls the TV cabled to the router.
+    # A TV on Wi-Fi did not grow a cable, so it stays where it was last seen.
+    hass.states.async_set("device_tracker.tv", "home", {"mac": TV_MAC, "node": GW_MAC, "connection_type": "wired"})
+    await entry.runtime_data.async_refresh()
+    tv = _node_states(hass)["living-room-tv"]
+    assert tv.attributes["link"] == f"hub:{satellite['id']}"
+    assert tv.attributes["placement"] == "controller"
+
+    # Told the TV is on the router's own radio, NetOrbit moves it: that is a real answer.
+    hass.states.async_set("device_tracker.tv", "home", {"mac": TV_MAC, "node": GW_MAC, "connection_type": "2ghz"})
+    await entry.runtime_data.async_refresh()
+    tv = _node_states(hass)["living-room-tv"]
+    assert tv.attributes["link"] == "hub:gateway"
+    assert tv.attributes["placement"] == "controller"
+
+
 async def test_switch_table_beats_asusrouter_wired_unit(hass: HomeAssistant, fake_net) -> None:
     _network(fake_net)
     # AsusRouter only knows the NAS is cabled to the router. The switch's table knows the port.
