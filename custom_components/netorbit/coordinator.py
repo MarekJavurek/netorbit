@@ -87,7 +87,7 @@ from .logic import (
 )
 from .snmp import SnmpClient, is_grandstream
 from .mdns import mdns_label, mdns_name
-from .sources import client_access_points, ping_names_by_ip, registry_by_mac, ssdp_types_by_ip, tracker_names_by_mac
+from .sources import client_access_points, client_wired_nodes, ping_names_by_ip, registry_by_mac, ssdp_types_by_ip, tracker_names_by_mac
 from .topology import Topology, infer, macs_close
 
 _LOGGER = logging.getLogger(__name__)
@@ -204,6 +204,7 @@ class NetOrbitCoordinator(DataUpdateCoordinator[NetOrbitData]):
         self._tables: dict[str, dict[str, int]] = {}
         self._topology = Topology()
         self._controller_ap: dict[str, str] = {}
+        self._controller_wired: dict[str, str] = {}  # client MAC -> mesh unit MAC, for clients on a cable
         self._ap_clients: dict[str, str] = {}  # client MAC -> hub id, from the AP's own SNMP client table
         self._suggestions: list[dict[str, Any]] = []
         self._community_asked: set[str] = set()  # IPs already asked with the custom SNMP community
@@ -340,6 +341,7 @@ class NetOrbitCoordinator(DataUpdateCoordinator[NetOrbitData]):
             if ip:
                 rec["ip"] = ip
         self._controller_ap = client_access_points(self.hass)
+        self._controller_wired = client_wired_nodes(self.hass)
         self._save()
         self._alive_keys = {k for k, _ in alive}
         data = self._build(now, self._alive_keys)
@@ -770,7 +772,7 @@ class NetOrbitCoordinator(DataUpdateCoordinator[NetOrbitData]):
                 continue
             candidates[rec["mac"]] = rec
         # APs that a controller integration reports clients against are hubs by definition.
-        controller_aps = set(client_access_points(self.hass).values())
+        controller_aps = set(client_access_points(self.hass).values()) | set(client_wired_nodes(self.hass).values())
 
         for mac, rec in candidates.items():
             if mac in dismissed or mac in ignored or self._is_hub_address(mac, rec.get("ip")):
@@ -859,7 +861,16 @@ class NetOrbitCoordinator(DataUpdateCoordinator[NetOrbitData]):
             rec["auto"] = {"hub": ap_hub, "source": PLACE_SNMP, "at": now.isoformat()}
             return ap_hub, PLACE_SNMP
         auto = rec.get("auto")
-        if auto and auto.get("at") and now - datetime.fromisoformat(auto["at"]) < AUTO_PLACEMENT_TTL:
+        remembered = bool(auto and auto.get("at") and now - datetime.fromisoformat(auto["at"]) < AUTO_PLACEMENT_TTL)
+        if remembered and auto.get("source", PLACE_SNMP) == PLACE_SNMP:
+            return auto.get("hub"), PLACE_SNMP
+        # A cable into a mesh unit, as its router integration reports it. A switch table knows
+        # the port a client is really on, so this only counts when no table places the client.
+        wired_hub = self._hub_for_mac(self._controller_wired.get(mac)) if mac else None
+        if wired_hub:
+            rec["auto"] = {"hub": wired_hub, "source": PLACE_CONTROLLER, "at": now.isoformat()}
+            return wired_hub, PLACE_CONTROLLER
+        if remembered:
             return auto.get("hub"), auto.get("source", PLACE_SNMP)
         return None, PLACE_NONE
 
@@ -1003,7 +1014,7 @@ class NetOrbitCoordinator(DataUpdateCoordinator[NetOrbitData]):
             )
         if self._tables or self._ap_clients:
             sources.add(PLACE_SNMP)
-        if self._controller_ap:
+        if self._controller_ap or self._controller_wired:
             sources.add(PLACE_CONTROLLER)
 
         devices = self.opts[CONF_DEVICES]
