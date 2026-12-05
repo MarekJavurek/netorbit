@@ -918,8 +918,11 @@ class NetOrbitCoordinator(DataUpdateCoordinator[NetOrbitData]):
             return auto.get("hub"), PLACE_SNMP
         # A cable into a mesh unit, as its router integration reports it. A switch table knows
         # the port a client is really on, so this only counts when no table places the client.
+        # A cable into the router itself places nothing: AsusRouter reports that for a client
+        # it has lost track of too (Wi-Fi only devices included), and a client nothing places is
+        # drawn under the router anyway. So the placement remembered from before stays.
         wired_hub = self._hub_for_mac(self._controller_wired.get(mac)) if mac else None
-        if wired_hub:
+        if wired_hub and wired_hub != ROOT_HUB_ID:
             rec["auto"] = {"hub": wired_hub, "source": PLACE_CONTROLLER, "at": now.isoformat()}
             return wired_hub, PLACE_CONTROLLER
         if remembered:

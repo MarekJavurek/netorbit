@@ -105,7 +105,7 @@ Tip for two devices that look the same, such as two from the same maker: power o
 | UniFi with the UniFi integration | Automatically | Automatically (wireless clients) |
 | Managed switches with SNMP on | Automatically | Automatically (wired and wireless, through the switch port) |
 | Netgear/Orbi with the Netgear integration | Suggested | Automatically, once you enable its "connected AP" sensors |
-| ASUS AiMesh with the AsusRouter integration | Automatically | Automatically (wireless clients, and cabled ones no switch table places) |
+| ASUS AiMesh with the AsusRouter integration | Automatically | Automatically (wireless clients, and cabled ones on a satellite that no switch table places) |
 | eero, Google/Nest Wifi, Deco, Velop, ISP routers | Suggested | By you: drag and drop, paste a list, or an AI assistant |
 
 From Home Assistant 2026.11, the UniFi integration adds new clients' device trackers turned off, and some of AsusRouter's trackers are off too. NetOrbit reads a client's access point or AiMesh unit from its tracker, so turn on the trackers of the clients you want placed.

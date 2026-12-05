@@ -221,7 +221,8 @@ def client_wired_nodes(hass: HomeAssistant) -> dict[str, str]:
 
     A cable into a mesh unit says less than a switch's address table does: the client may sit
     behind a switch on that unit's port. So these are kept apart from `client_access_points`
-    and only place a client that no switch table places.
+    and only place a client that no switch table places. The coordinator leaves out a cable
+    into the router itself, which is also what AsusRouter reports for a client it lost track of.
     """
     out: dict[str, str] = {}
     for state in hass.states.async_all("device_tracker"):
